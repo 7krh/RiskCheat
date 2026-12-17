@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <set>
+#include <unordered_map>
 #include <algorithm>
 
 using namespace ImGui;
@@ -188,8 +189,10 @@ inline void DrawSectionHeader(const char* text) {
 	static std::unordered_map<std::string, int> troopInputs;
 	static bool giveAllExpanded = false;
 
+	const std::vector<Territory_o*> territories = Functions::SnapshotTerritories();
+
 	InputTextWithHint("##search", "Search territories...", searchBuf, IM_ARRAYSIZE(searchBuf));
-	SameLine(); Text("Total: %d", (int)Functions::g_Territories.size());
+	SameLine(); Text("Total: %d", (int)territories.size());
 	Separator();
 
 	if (Button("Give All Territories (instant win)")) giveAllExpanded = !giveAllExpanded;
@@ -200,14 +203,14 @@ inline void DrawSectionHeader(const char* text) {
 			if (auto* p = Functions::GetPlayer(i, method)) {
 				PushStyleColor(ImGuiCol_Button, Functions::GetColorFromColorID(sdk::Player_colorID(p)));
 				if (Button(Functions::getplayername(i), { -1,0 }))
-					for (auto& t : Functions::g_Territories) if (t) sdk::Territory_set_player(t, p);
+					for (auto* t : territories) if (t) sdk::Territory_set_player(t, p);
 				PopStyleColor();
 			}
 		}
 		if (Functions::GetPlayer(0, method)) {
 			PushStyleColor(ImGuiCol_Button, { 0.3f,0.3f,0.3f,1 });
 			if (Button("No One", { -1,0 }))
-				for (auto& t : Functions::g_Territories) if (t) sdk::Territory_set_player(t, nullptr);
+				for (auto* t : territories) if (t) sdk::Territory_set_player(t, nullptr);
 			PopStyleColor();
 		}
 		Unindent(); Separator();
@@ -220,7 +223,7 @@ inline void DrawSectionHeader(const char* text) {
 	std::string search = searchBuf;
 	std::transform(search.begin(), search.end(), search.begin(), ::tolower);
 
-	for (auto& t : Functions::g_Territories) {
+	for (auto* t : territories) {
 		if (!t) continue;
 		System_String_o* nameStr = sdk::Territory_name(t);
 		if (!nameStr) continue;
@@ -293,20 +296,21 @@ void DrawMenu()
 	ImGuiTheme2();
 	static int page = 0;
 
-	if (ImGui::Begin(" 7krh ", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
+	if (ImGui::Begin(" 7krh ", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
 	{
 		ImGui::GetIO().MouseDrawCursor = true;
 		ImGui::GetIO().WantCaptureMouse = true;
 		ImGui::GetIO().WantCaptureKeyboard = true;
 
 		ImGui::SetWindowPos(ImVec2(500, 500), ImGuiCond_Once);
-		ImGui::SetWindowSize(ImVec2(375, 400), ImGuiCond_Once);
+		ImGui::SetWindowSize(ImVec2(500, 520), ImGuiCond_Once);
 
 		static int tabb = 0;
-		const char* tabNames[] = { "game", "Territories", "UnlockAll##22" };
+		const char* tabNames[] = { "game", "Territories", "UnlockAll##22", "Dice", "Settings" };
 		int numTabs = IM_ARRAYSIZE(tabNames);
 		float fullWidth = ImGui::GetContentRegionAvail().x;
-		float tabWidth = fullWidth / numTabs;
+		float tabSpacing = ImGui::GetStyle().ItemSpacing.x;
+		float tabWidth = (fullWidth - tabSpacing * (numTabs - 1)) / numTabs;
 
 		for (int i = 0; i < numTabs; ++i)
 		{
@@ -399,6 +403,80 @@ void DrawMenu()
 		}
 		case 2: {
 			DrawUnlockAllTab();
+			break;
+		}
+		case 3: {
+			ImGui::Separator();
+			ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "Attack Loss");
+			if (ImGui::Checkbox("Attack Loss", &attackLossEnabled) && attackLossEnabled)
+				manualDiceEnabled = false;
+			ImGui::InputInt("Troops Lost", &attackLossValue);
+			if (attackLossValue < 0)
+				attackLossValue = 0;
+			ImGui::TextDisabled("0 = lose no attacking troops. Ignored while Manual Dice is on.");
+
+			ImGui::Separator();
+			ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "Manual Dice");
+			if (ImGui::Checkbox("Manual Dice", &manualDiceEnabled) && manualDiceEnabled)
+				attackLossEnabled = false;
+			ImGui::TextDisabled("When checked, the selected dice outcome takes effect.");
+
+			static const char* outcomeNames[] = {
+				"Game Result", "Attacker Wins All", "Split", "Defender Wins All"
+			};
+			static const char* oneDieNames[] = {
+				"Game Result", "Attacker Wins", "Defender Wins"
+			};
+			static const int oneDieModes[] = {
+				DICE_OUTCOME_GAME, DICE_OUTCOME_ALL_WIN, DICE_OUTCOME_ALL_LOSE
+			};
+
+			int oneDieSelection = 0;
+			for (int i = 0; i < 3; ++i) {
+				if (diceOutcome[1] == oneDieModes[i]) {
+					oneDieSelection = i;
+					break;
+				}
+			}
+			if (ImGui::Combo("With 1 attack die", &oneDieSelection, oneDieNames, IM_ARRAYSIZE(oneDieNames)))
+				diceOutcome[1] = oneDieModes[oneDieSelection];
+			ImGui::Combo("With 2 attack dice", &diceOutcome[2], outcomeNames, IM_ARRAYSIZE(outcomeNames));
+			ImGui::Combo("With 3 attack dice", &diceOutcome[3], outcomeNames, IM_ARRAYSIZE(outcomeNames));
+
+			ImGui::TextDisabled("Split = one win and one loss when two dice are compared.");
+
+			ImGui::Separator();
+			ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "Win Chance");
+			ImGui::SliderInt("Win Chance", &winChance, 0, 100, "%d%%");
+			ImGui::Checkbox("Blitz only", &winChanceBlitzOnly);
+			ImGui::TextDisabled("0%% = off, 100%% = always win.");
+			ImGui::TextDisabled("Forced win uses Attack Loss if enabled, otherwise 0.");
+			ImGui::TextDisabled("Uncheck Blitz only to include normal attacks.");
+			break;
+		}
+		case 4: {
+			ImGui::Separator();
+			ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "Menu");
+			ImGui::Separator();
+
+			if (ImGui::Button("Hide Menu", ImVec2(-1, 0))) {
+				show_menu = false;
+			}
+			ImGui::TextDisabled("Hide/Menu key: %s", g_keybind_names[g_hide_menu_key_index]);
+
+			ImGui::Spacing();
+			if (ImGui::Button("Unload Cheat", ImVec2(-1, 0))) {
+				g_unload_requested.store(true);
+			}
+			ImGui::TextDisabled("Unload key: %s", g_keybind_names[g_unload_key_index]);
+
+			ImGui::Separator();
+			ImGui::Combo("Hide/Menu Key", &g_hide_menu_key_index, g_keybind_names, IM_ARRAYSIZE(g_keybind_names));
+			ImGui::Combo("Unload Key", &g_unload_key_index, g_keybind_names, IM_ARRAYSIZE(g_keybind_names));
+
+			if (g_hide_menu_key_index == g_unload_key_index) {
+				ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Use different keys for hide and unload.");
+			}
 			break;
 		}
 		}

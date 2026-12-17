@@ -22,6 +22,7 @@ namespace il2cpp_exp
     typedef const char* (__stdcall* t_class_get_name)(void* klass);
     typedef void*       (__stdcall* t_string_new)(const char* str);
     typedef uint32_t    (__stdcall* t_array_length)(void* arr);
+    typedef uint32_t    (__stdcall* t_array_object_header_size)();
     typedef void*       (__stdcall* t_class_get_element_class)(void* klass);
     typedef int32_t     (__stdcall* t_class_value_size)(void* klass, uint32_t* align);
     typedef bool        (__stdcall* t_class_is_valuetype)(void* klass);
@@ -44,6 +45,7 @@ namespace il2cpp_exp
     inline t_class_get_name         class_get_name         = nullptr;
     inline t_string_new             string_new             = nullptr;
     inline t_array_length           array_length           = nullptr;
+    inline t_array_object_header_size array_object_header_size = nullptr;
     inline t_class_get_element_class class_get_element_class = nullptr;
     inline t_class_value_size       class_value_size       = nullptr;
     inline t_class_is_valuetype     class_is_valuetype     = nullptr;
@@ -71,6 +73,7 @@ namespace il2cpp_exp
         class_get_name         = (t_class_get_name)        GetProcAddress(m, "il2cpp_class_get_name");
         string_new             = (t_string_new)            GetProcAddress(m, "il2cpp_string_new");
         array_length           = (t_array_length)          GetProcAddress(m, "il2cpp_array_length");
+        array_object_header_size = (t_array_object_header_size)GetProcAddress(m, "il2cpp_array_object_header_size");
         class_get_element_class = (t_class_get_element_class)GetProcAddress(m, "il2cpp_class_get_element_class");
         class_value_size       = (t_class_value_size)      GetProcAddress(m, "il2cpp_class_value_size");
         class_is_valuetype     = (t_class_is_valuetype)    GetProcAddress(m, "il2cpp_class_is_valuetype");
@@ -79,7 +82,7 @@ namespace il2cpp_exp
         return domain_get && domain_get_assemblies && assembly_get_image && class_from_name &&
                runtime_class_init && class_get_methods && class_get_fields &&
                method_get_name && method_get_param_count && method_get_param_name && field_get_offset &&
-               object_get_class && class_get_name && string_new && array_length &&
+               object_get_class && class_get_name && string_new && array_length && array_object_header_size &&
                class_get_element_class && class_value_size && class_is_valuetype && class_get_field_from_name;
     }
 
